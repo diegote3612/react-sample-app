@@ -1,0 +1,67 @@
+image: node:latest
+
+variables:
+  API_NAME: react-web-bjaguar
+  S3_BUCKET: dev-react-web-bjaguar
+
+stages:
+  - install-dependencies
+  - build
+  - deploy
+
+install-dependencies:
+  stage: install-dependencies
+  tags:
+    - development-bjungle
+  script:
+    - echo "INSTALLING PNPM ..."
+    - corepack enable
+    - corepack prepare pnpm@latest --activate
+    - pnpm install --frozen-lockfile
+    - tar -czf node_modules.tar.gz node_modules/
+  artifacts:
+    expire_in: 1h
+    paths:
+      - node_modules.tar.gz
+  only:
+    - develop
+
+build:
+  stage: build
+  tags:
+    - development-bjungle
+  dependencies:
+    - install-dependencies
+  script:
+    - echo "Obteniendo dependencias..."
+    - corepack enable
+    - corepack prepare pnpm@latest --activate
+    - tar -xzf node_modules.tar.gz
+    - echo "BUILDING REACT PROJECT..."
+    # Crear el archivo .env
+    - echo "Creando archivo .env..."
+    - echo 'VITE_API_URL="$VITE_API_URL"' >> .env
+    - pnpm run build
+    - chmod +x dist
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1h
+  only:
+    - develop
+
+deploy:
+  stage: deploy
+  tags:
+    - development-bjungle
+  image:
+    name: amazon/aws-cli
+    entrypoint: [""]
+  dependencies:
+    - build
+  script:
+    - echo "Desplegando compilado..."
+    - aws s3 rm s3://$S3_BUCKET/ --recursive --exclude ".env"
+    - aws s3 sync dist/ s3://$S3_BUCKET/
+  only:
+    - develop
